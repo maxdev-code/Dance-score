@@ -24,7 +24,6 @@ button:disabled { cursor:wait; opacity:.65; }
   position:relative; isolation:isolate; overflow:hidden; display:grid; align-content:center;
   min-height:228px; padding:32px clamp(24px,5vw,52px); border-radius:20px; background:var(--brown-dark); color:var(--paper);
 }
-.masthead-art { position:absolute; inset:0 0 0 auto; height:100%; width:min(43%,420px); color:var(--soft); opacity:.3; z-index:-1; }
 .kicker,.section-no { color:inherit; font-size:.73rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
 .masthead .kicker { color:var(--soft); }
 h1,h2,h3,p { margin:0; }
@@ -90,7 +89,6 @@ ul { list-style:none; padding:0; margin:0; }
 @media (max-width:680px) {
   .site { padding:12px 12px 36px; }
   .masthead { min-height:188px; padding:24px 20px; border-radius:16px; }
-  .masthead-art { width:40%; opacity:.19; }
   .board { grid-template-columns:minmax(0,1fr); gap:12px; margin-top:12px; }
   .panel { padding:14px; border-radius:13px; }
   .results > .panel + .panel { margin-top:12px; }
@@ -107,15 +105,6 @@ ul { list-style:none; padding:0; margin:0; }
   <p class="kicker">Dance Score / Судейский протокол</p>
   <h1>Оценки танцев с собаками</h1>
   <p class="subtitle">Выступления, баллы и судьи в одном месте.</p>
-  <svg class="masthead-art" viewBox="0 0 420 228" preserveAspectRatio="xMaxYMid slice" fill="none" aria-hidden="true">
-    <g stroke="currentColor">
-      <path d="M226 21h146l-24 187H92z" stroke-width="1.5"/>
-      <path d="M258 21 155 208m139-187-62 187m97-187-30 187M204 52h164M174 92h190M143 137h215M111 182h241" stroke-width="1"/>
-      <ellipse cx="238" cy="112" rx="55" ry="22" transform="rotate(-18 238 112)" stroke-width="1.7"/>
-      <path d="M206 133c4-26 39-55 68-53m-78 52 9 1 1 9m68-61-9 4m9-4-2-9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="237" cy="110" r="4" fill="currentColor"/>
-    </g>
-  </svg>
 </header>
 <div class="board">
   <section class="panel participants-panel" aria-labelledby="participants-title">

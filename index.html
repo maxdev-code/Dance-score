@@ -83,6 +83,10 @@ ul { list-style:none; padding:0; margin:0; }
 .form-btns button { flex:1; }
 .cancel { min-height:44px; padding:9px 14px; border:1px solid var(--input); border-radius:9px; background:var(--paper); color:var(--ink); }
 .err:not(:empty) { color:var(--danger); font-size:.9rem; margin-top:8px; }
+@media (min-width:681px) {
+  /* Keep the centered board still when a long list introduces a scrollbar. */
+  html { scrollbar-gutter:stable; }
+}
 @media (max-width:680px) {
   .site { padding:12px 12px 36px; }
   .masthead { min-height:188px; padding:24px 20px; border-radius:16px; }

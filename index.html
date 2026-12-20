@@ -5,121 +5,127 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Оценки танцев с собаками</title>
 <style>
-:root { --brown:#8b5e34; --brown-dark:#6f4a28; --beige:#f4ede1; }
-* { box-sizing: border-box; }
+:root {
+  --brown:#8b5e34; --brown-dark:#6f4a28; --beige:#f4ede1; --ink:#3a2e22;
+  --muted:#6b5844; --line:#e2d6c2; --input:#cbb79a; --soft:#e6dcc9;
+  --danger:#b0472f; --paper:#fff;
+}
+* { box-sizing:border-box; }
 body {
-  font-family: 'Segoe UI', Arial, sans-serif;
-  background: var(--beige);
-  color: #3a2e22;
-  max-width: 560px;
-  margin: 0 auto;
-  padding: 24px 18px 60px;
+  margin:0; background:var(--beige); color:var(--ink);
+  font:16px/1.5 "Segoe UI",Arial,sans-serif;
 }
-h1 { font-size: 26px; margin: 0 0 22px; color: var(--brown-dark); }
-h2 { font-size: 22px; margin: 6px 0 18px; color: var(--brown-dark); }
-h3 { font-size: 19px; margin: 4px 0 14px; color: var(--brown-dark); }
-
-/* капсульные коричневые кнопки */
+button,input,select { font:inherit; }
+button { cursor:pointer; }
+button:focus-visible,input:focus-visible,select:focus-visible { outline:3px solid var(--brown); outline-offset:3px; }
+button:disabled { cursor:wait; opacity:.65; }
+.site { max-width:1100px; padding:32px 28px 64px; margin:0 auto; }
+.masthead {
+  position:relative; isolation:isolate; overflow:hidden; display:grid; align-content:center;
+  min-height:228px; padding:32px clamp(24px,5vw,52px); border-radius:20px; background:var(--brown-dark); color:var(--paper);
+}
+.masthead-art { position:absolute; inset:0 0 0 auto; height:100%; width:min(43%,420px); color:var(--soft); opacity:.3; z-index:-1; }
+.kicker,.section-no { color:inherit; font-size:.73rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+.masthead .kicker { color:var(--soft); }
+h1,h2,h3,p { margin:0; }
+h1 { max-width:12ch; margin:9px 0 12px; font-size:clamp(2.25rem,6vw,4rem); line-height:.98; letter-spacing:-.05em; text-wrap:balance; }
+.masthead .subtitle { font-size:clamp(.9rem,2vw,1rem); color:var(--soft); }
+.board { display:grid; grid-template-columns:minmax(220px,1fr) minmax(0,2.1fr); gap:20px; align-items:start; margin-top:20px; }
+.panel { background:var(--paper); border:1px solid var(--line); border-radius:16px; min-width:0; padding:20px; }
+.section-heading { display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin:0 0 12px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.section-heading h2 { font-size:1.05rem; color:var(--ink); font-weight:700; letter-spacing:0; margin:0; }
+.section-no { color:var(--muted); font-variant-numeric:tabular-nums; }
+.results > .panel + .panel { margin-top:14px; }
+h2,h3 { color:var(--ink); font-size:clamp(1.22rem,2.8vw,1.6rem); line-height:1.2; letter-spacing:-.02em; margin:0 0 14px; overflow-wrap:anywhere; }
+h3 { font-size:1.25rem; }
+.column { display:grid; gap:8px; }
 .capsule {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: var(--brown);
-  color: #fff;
-  border: none;
-  border-radius: 999px;
-  padding: 13px 22px;
-  font-size: 16px;
-  margin: 8px 0;
-  cursor: pointer;
+  display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-width:0; min-height:48px;
+  padding:10px 13px; text-align:left; background:var(--paper); color:var(--ink);
+  font-weight:600; border:1px solid var(--line); border-radius:10px; overflow-wrap:anywhere;
 }
-.capsule:hover { background: var(--brown-dark); }
-.capsule.active { background: var(--brown-dark); }
-.capsule .score { opacity: .85; font-weight: 400; }
-
-/* ряд с пунктом и кнопкой "+" */
-.row { display: flex; align-items: center; gap: 10px; }
-.row .capsule { flex: 1; margin: 8px 0; }
-.plus {
-  background: #fff;
-  color: var(--brown);
-  border: 2px solid var(--brown);
-  border-radius: 50%;
-  width: 42px; height: 42px;
-  font-size: 24px; line-height: 1;
-  cursor: pointer;
-  flex: none;
+.capsule:hover { background:var(--beige); border-color:var(--brown); }
+.capsule.active { background:var(--brown-dark); color:var(--paper); border-color:var(--brown-dark); }
+.score { flex:none; margin-left:auto; color:var(--brown-dark); background:var(--beige); border-radius:6px; padding:2px 6px; font:700 .82rem/1.5 "Segoe UI",Arial,sans-serif; font-variant-numeric:tabular-nums; }
+.capsule.active .score { color:var(--ink); background:var(--soft); }
+.row,.jrow { display:flex; align-items:center; gap:8px; min-width:0; }
+.row .capsule { flex:1; }
+.plus { flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:1px solid var(--input); border-radius:9px; background:var(--paper); color:var(--brown-dark); font-size:1.3rem; line-height:1; }
+.plus:hover,.cancel:hover { background:var(--beige); border-color:var(--brown); }
+ul { list-style:none; padding:0; margin:0; }
+.avg { padding:12px 14px; margin:0 0 14px; background:var(--beige); border-radius:8px; color:var(--muted); }
+.avg b { color:var(--ink); font-size:1.28rem; font-variant-numeric:tabular-nums; }
+.judge-list li { padding:10px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.judge-list b { color:var(--brown-dark); font-variant-numeric:tabular-nums; }
+.back { margin-top:14px; }
+.del,.back button { min-height:44px; padding:8px 6px; background:none; border:0; font-size:.9rem; }
+.del { color:var(--danger); }
+.edit,.back button { color:var(--brown-dark); font-weight:700; }
+.del:hover,.back button:hover { text-decoration:underline; }
+.local-note { margin:8px 0; color:var(--muted); font-size:.92rem; }
+#f-local-note { background:var(--beige); border-left:3px solid var(--brown); padding:10px 12px; }
+.toolbar { border-top:1px solid var(--line); padding-top:14px; margin-top:14px; }
+.toolbar .add,.form-btns .save { min-height:44px; padding:10px 16px; border:1px solid var(--brown); border-radius:9px; background:var(--brown); color:var(--paper); font-weight:650; }
+.toolbar .add:hover,.form-btns .save:hover { background:var(--brown-dark); }
+#form { display:none; }
+.board:has(#results-panel[hidden]) { grid-template-columns:minmax(0,620px); justify-content:center; }
+.board:has(#results-panel[hidden]) .participants-panel,
+.results:has(#results-panel[hidden]) #judgePanel { display:none !important; }
+.results:has(#results-panel[hidden]) #form { margin-top:0; }
+#form label { display:block; margin:12px 0 5px; color:var(--muted); font-size:.9rem; font-weight:600; }
+#form input,#form select,#judgePanel input { width:100%; min-width:0; min-height:44px; padding:8px 10px; border:1px solid var(--input); border-radius:8px; background:var(--paper); color:var(--ink); }
+#form :disabled:not(button) { background:var(--beige); color:var(--muted); }
+.jrow { margin:7px 0; }
+#form .jrow .f-j { flex:1; width:auto; }
+#form .jrow .f-s { flex:0 0 70px; width:70px; text-align:center; }
+.jrow button:not(.plus) { min-width:44px; min-height:44px; border:0; background:none; color:var(--danger); }
+.form-btns { display:flex; gap:8px; margin-top:14px; }
+.form-btns button { flex:1; }
+.cancel { min-height:44px; padding:9px 14px; border:1px solid var(--input); border-radius:9px; background:var(--paper); color:var(--ink); }
+.err:not(:empty) { color:var(--danger); font-size:.9rem; margin-top:8px; }
+@media (max-width:680px) {
+  .site { padding:12px 12px 36px; }
+  .masthead { min-height:188px; padding:24px 20px; border-radius:16px; }
+  .masthead-art { width:40%; opacity:.19; }
+  .board { grid-template-columns:minmax(0,1fr); gap:12px; margin-top:12px; }
+  .panel { padding:14px; border-radius:13px; }
+  .results > .panel + .panel { margin-top:12px; }
+  #dogs { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  #dogs .capsule { flex-direction:column; align-items:flex-start; gap:3px; padding:8px; min-height:62px; font-size:.9rem; }
+  #dogs .score { margin-left:0; }
+  .toolbar .add { width:100%; }
 }
-.plus:hover { background: var(--brown); color: #fff; }
-
-.column > * { margin: 6px 0; }
-ul { list-style: none; padding: 0; margin: 0; }
-li { margin: 0; }
-.avg { color: #6b5844; margin: 4px 0 10px; }
-.back { margin-top: 22px; }
-.back button {
-  background: none; border: none; color: var(--brown);
-  font-size: 15px; cursor: pointer; padding: 6px 0;
-}
-.judge-list li { padding: 9px 4px; border-bottom: 1px solid #e2d6c2; font-size: 16px; }
-.del {
-  background: none; border: none; color: #b0472f;
-  font-size: 14px; cursor: pointer; padding: 8px 4px;
-}
-.del:hover { text-decoration: underline; }
-.edit { color: var(--brown-dark); font-weight: 600; }
-.local-note { color: #6b5844; font-size: 14px; }
-button:disabled { cursor: wait; opacity: .65; }
-.toolbar { margin-top: 30px; border-top: 1px solid #e2d6c2; padding-top: 18px; }
-.toolbar .add {
-  background: var(--brown); color: #fff; border: none; border-radius: 999px;
-  padding: 12px 24px; font-size: 16px; cursor: pointer;
-}
-.toolbar .add:hover { background: var(--brown-dark); }
-
-/* форма */
-#form {
-  display: none;
-  background: #fff;
-  border-radius: 16px;
-  padding: 18px;
-  margin: 14px 0;
-  box-shadow: 0 2px 12px rgba(90,60,30,.15);
-}
-#form label { display: block; margin: 10px 0 4px; font-size: 14px; color: #6b5844; }
-#form input, #form select {
-  width: 100%; padding: 9px; border: 1px solid #cbb79a;
-  border-radius: 8px; font-size: 15px; background: #fff;
-}
-.jrow { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
-#form .jrow .f-j { flex: 1 1 auto; width: auto; min-width: 0; }
-#form .jrow .f-s { flex: 0 0 90px; width: 90px; padding: 9px 6px; text-align: center; }
-.jrow button {
-  background: none; border: none; color: #b0472f; font-size: 20px;
-  cursor: pointer; flex: none;
-}
-.form-btns { display: flex; gap: 8px; margin-top: 14px; }
-.form-btns button {
-  flex: 1; border: none; border-radius: 999px; padding: 11px;
-  font-size: 15px; cursor: pointer;
-}
-.form-btns .save { background: var(--brown); color: #fff; }
-.form-btns .cancel { background: #e6dcc9; color: #3a2e22; }
-.err { color: #b0472f; font-size: 14px; min-height: 18px; margin-top: 8px; }
 </style>
 </head>
 <body>
-<h1>Оценки танцев с собаками</h1>
+<main class="site">
+<header class="masthead">
+  <p class="kicker">Dance Score / Судейский протокол</p>
+  <h1>Оценки танцев с собаками</h1>
+  <p class="subtitle">Выступления, баллы и судьи в одном месте.</p>
+  <svg class="masthead-art" viewBox="0 0 420 228" preserveAspectRatio="xMaxYMid slice" fill="none" aria-hidden="true">
+    <g stroke="currentColor">
+      <path d="M226 21h146l-24 187H92z" stroke-width="1.5"/>
+      <path d="M258 21 155 208m139-187-62 187m97-187-30 187M204 52h164M174 92h190M143 137h215M111 182h241" stroke-width="1"/>
+      <ellipse cx="238" cy="112" rx="55" ry="22" transform="rotate(-18 238 112)" stroke-width="1.7"/>
+      <path d="M206 133c4-26 39-55 68-53m-78 52 9 1 1 9m68-61-9 4m9-4-2-9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="237" cy="110" r="4" fill="currentColor"/>
+    </g>
+  </svg>
+</header>
+<div class="board">
+  <section class="panel participants-panel" aria-labelledby="participants-title">
+    <div class="section-heading"><h2 id="participants-title">Участники</h2><span class="section-no" aria-hidden="true">01</span></div>
+    <div id="dogs" class="column"></div>
+  </section>
+  <div class="results">
+    <section class="panel" id="results-panel" aria-labelledby="results-title">
+      <div class="section-heading"><h2 id="results-title">Результаты</h2><span class="section-no" aria-hidden="true">02</span></div>
+      <div id="app"></div>
+      <div class="toolbar"><button class="add" id="addBtn"><span aria-hidden="true">+</span> Добавить выступление</button></div>
+    </section>
 
-<div id="dogs" class="column"></div>
-<hr>
-<div id="app"></div>
-
-<div class="toolbar">
-  <button class="add" id="addBtn">➕ Добавить выступление</button>
-</div>
-
-<div id="judgePanel" style="display:none">
+<div id="judgePanel" class="panel" style="display:none">
   <h3>Судьи</h3>
   <div class="jrow">
     <input id="jp-last" placeholder="Фамилия">
@@ -128,17 +134,17 @@ button:disabled { cursor: wait; opacity: .65; }
   </div>
   <ul class="judge-list" id="jp-list"></ul>
   <div class="err" id="jp-msg"></div>
-  <button class="cancel" id="jp-close" type="button" style="border:1px solid #cbb79a;background:#fff;border-radius:999px;padding:10px 18px;cursor:pointer">Закрыть</button>
+  <button class="cancel" id="jp-close" type="button">Закрыть</button>
 </div>
 
-<div id="form">
+<div id="form" class="panel">
   <h3 id="f-title">Новое выступление</h3>
   <p class="local-note" id="f-local-note" hidden>Тестовая правка сохранится только в этом браузере. Оценки на сайте для других не изменятся.</p>
-  <label>Собака</label>
+  <label for="f-dog">Собака</label>
   <select id="f-dog"></select>
-  <label>Класс</label>
+  <label for="f-class">Класс</label>
   <select id="f-class"></select>
-  <label>Дата</label>
+  <label for="f-date">Дата</label>
   <input id="f-date" type="date">
   <label>Судьи (оценка каждого судьи — от 0 до 30)</label>
   <div id="f-judges"></div>
@@ -149,6 +155,10 @@ button:disabled { cursor: wait; opacity: .65; }
   </div>
   <div class="err" id="f-msg" role="status"></div>
 </div>
+
+  </div>
+</div>
+</main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
@@ -428,6 +438,7 @@ function openForm(pref={}) {
   const current = pref.uid === undefined ? null : data.find(p=>String(p.uid)===pref.uid);
   if (pref.uid !== undefined && !current) return;
   editingUid = current ? String(current.uid) : null;
+  byId('results-panel').hidden = !!current;
   byId('form').style.display = 'block';
   byId('f-title').textContent = current ? 'Редактировать оценки' : 'Новое выступление';
   byId('f-local-note').hidden = !current;
@@ -456,6 +467,7 @@ function openForm(pref={}) {
 function closeForm() {
   editingUid = null;
   byId('form').style.display = 'none';
+  byId('results-panel').hidden = false;
 }
 
 async function saveForm() {

@@ -26,18 +26,22 @@ function start(){
 function scores(score) {rows=[{querySelector:c=>({value:c==='.f-j'?'Тест':score})},{querySelector:c=>({value:c==='.f-j'?'Судья':'16'})}];}
 (async()=>{
   let t=start();
-  t.run('state={dog:"Гарольд",view:"date",sel:{date:"2026-12-19",uid:"2"}}');
+  t.run('state={dog:"Гарольд",view:"date",sel:{date:"2026-12-19",uid:"2"}}; render();');
   assert.match(t.run('viewDate()'), /data-edit="2"/);
   t.click({edit:'2'});
+  assert.equal(t.element('results-panel').hidden,true);
   assert.equal(t.element('f-date').disabled,true);
   assert.match(t.element('f-judges').children.at(-1).innerHTML,/value="16"/);
   scores('31'); await t.run('saveForm()');
   assert.match(t.element('f-msg').textContent,/от 0 до 30/);
   assert.equal(t.run('perfTotal(data[1])'),15);
   t.run('closeForm()');
+  assert.equal(t.element('results-panel').hidden,false);
+  assert.match(t.element('app').innerHTML,/data-edit="2"/);
   assert.equal(t.run('perfTotal(data[1])'),15);
   t.click({edit:'2'}); scores('20,5'); await t.run('saveForm()');
   assert.match(t.element('app').innerHTML,/18.25/);
+  assert.equal(t.element('results-panel').hidden,false);
   assert.match(t.element('app').innerHTML,/только в этом браузере/i);
   assert.equal(t.run('perfTotal(data[0])'),15);
   assert.equal(t.run('data[1].scores[0].score'),14);
@@ -51,6 +55,7 @@ function scores(score) {rows=[{querySelector:c=>({value:c==='.f-j'?'Тест':sc
   assert.equal(t.run('perfTotal(data[1])'),15);
   t.run('openForm({cls:"Дети",date:"2026-12-19"})');
   assert.equal(t.element('f-date').disabled,false);
+  assert.equal(t.element('results-panel').hidden,false);
   await t.run('saveForm()');
   assert.equal(writes.length,1);
   assert.equal(writes[0].table,'performances');

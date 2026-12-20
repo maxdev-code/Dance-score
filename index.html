@@ -67,6 +67,12 @@ li { margin: 0; }
   font-size: 14px; cursor: pointer; padding: 8px 4px;
 }
 .del:hover { text-decoration: underline; }
+.edit { color: var(--brown-dark); font-weight: 600; }
+#owner-login { margin-top: 16px; }
+#owner-login input { display: block; width: 100%; margin-top: 8px; padding: 8px; }
+#owner-toggle, #owner-logout { margin-top: 10px; }
+#owner-msg:empty { display: none; }
+button:disabled { cursor: wait; opacity: .65; }
 .toolbar { margin-top: 30px; border-top: 1px solid #e2d6c2; padding-top: 18px; }
 .toolbar .add {
   background: var(--brown); color: #fff; border: none; border-radius: 999px;
@@ -114,6 +120,14 @@ li { margin: 0; }
 
 <div class="toolbar">
   <button class="add" id="addBtn">➕ Добавить выступление</button>
+  <button class="del edit" id="owner-toggle" type="button" aria-expanded="false" aria-controls="owner-login" hidden>Вход заказчика</button>
+  <button class="del edit" id="owner-logout" type="button" hidden>Выйти</button>
+  <form id="owner-login" hidden>
+    <input id="owner-email" type="email" placeholder="Email" aria-label="Email" autocomplete="username" required>
+    <input id="owner-password" type="password" placeholder="Пароль" aria-label="Пароль" autocomplete="current-password" required>
+    <button class="del edit" id="owner-submit" type="submit">Войти</button>
+  </form>
+  <div id="owner-msg" class="err" role="status"></div>
 </div>
 
 <div id="judgePanel" style="display:none">
@@ -129,7 +143,7 @@ li { margin: 0; }
 </div>
 
 <div id="form">
-  <h3>Новое выступление</h3>
+  <h3 id="f-title">Новое выступление</h3>
   <label>Собака</label>
   <select id="f-dog"></select>
   <label>Класс</label>
@@ -143,7 +157,7 @@ li { margin: 0; }
     <button class="save" id="f-save" type="button">Сохранить</button>
     <button class="cancel" id="f-cancel" type="button">Отмена</button>
   </div>
-  <div class="err" id="f-msg"></div>
+  <div class="err" id="f-msg" role="status"></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -250,14 +264,14 @@ function renderDogs() {
 // --- Дата: даты -> классы -> оценки судей (карточка результата) ---
 function viewDate() {
   const list = dogPerfs();
-  if (state.sel.cls && state.sel.date) {
-    const p = list.find(x=>x.date===state.sel.date && x.class===state.sel.cls);
+  if (state.sel.uid) {
+    const p = list.find(x=>String(x.uid)===state.sel.uid);
     if (p) return resultCard(p, 'к датам');
   }
   if (state.sel.date) {
     const day = list.filter(p=>p.date===state.sel.date);
     return `<h3>${fmtDate(state.sel.date)}</h3><div class="column">` +
-      day.map(p=>rowPlus(p.class, perfTotal(p), `data-cls="${esc(p.class)}"`, `data-add="1" data-pref-class="${esc(p.class)}" data-pref-date="${p.date}"`, state.sel.cls===p.class)).join('') +
+      day.map(p=>rowPlus(p.class, perfTotal(p), `data-result="${esc(p.uid)}"`, `data-add="1" data-pref-class="${esc(p.class)}" data-pref-date="${p.date}"`, state.sel.uid===String(p.uid))).join('') +
       `</div>${back('к датам')}`;
   }
   const dates = [...new Set(list.map(p=>p.date))].sort().reverse();
@@ -271,8 +285,8 @@ function viewDate() {
 // --- Класс: классы (средний) -> даты (балл) -> оценки судей ---
 function viewClass() {
   const list = dogPerfs();
-  if (state.sel.cls && state.sel.date) {
-    const p = list.find(x=>x.date===state.sel.date && x.class===state.sel.cls);
+  if (state.sel.uid) {
+    const p = list.find(x=>String(x.uid)===state.sel.uid);
     if (p) return resultCard(p, 'к датам класса');
   }
   if (state.sel.cls) {
@@ -280,7 +294,7 @@ function viewClass() {
     return `<h3>${esc(state.sel.cls)}</h3>
       <p class="avg">Средний балл за класс: <b>${fmt(avg(inCls.map(perfTotal)))}</b></p>
       <div class="column">` +
-      inCls.map(p=>rowPlus(fmtDate(p.date), perfTotal(p), `data-date="${p.date}"`, `data-add="1" data-pref-class="${esc(p.class)}" data-pref-date="${p.date}"`, state.sel.date===p.date)).join('') +
+      inCls.map(p=>rowPlus(fmtDate(p.date), perfTotal(p), `data-result="${esc(p.uid)}"`, `data-add="1" data-pref-class="${esc(p.class)}" data-pref-date="${p.date}"`, state.sel.uid===String(p.uid))).join('') +
       `</div>${back('к классам')}`;
   }
   const classes = [...new Set(list.map(p=>p.class))];
@@ -318,6 +332,7 @@ function resultCard(p, backLabel) {
     <ul class="judge-list">` +
     p.scores.map(s=>`<li>${esc(s.judge)} — <b>${fmt(s.score)}</b></li>`).join('') +
     `</ul>
+    ${canEditScores ? `<button class="del edit" data-edit="${esc(p.uid)}">Редактировать оценки</button>` : ''}
     <button class="del" data-del="${p.uid}">🗑 удалить результат</button>
     ${back(backLabel)}`;
 }
@@ -357,17 +372,18 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if (d.edit) { openForm({uid:d.edit}); return; }
   if (d.jpanel) { toggleJudgePanel(true); return; }
   if (d.add) { openForm({cls:d.prefClass, date:d.prefDate}); }
   else if (d.view) { state.view = d.view; state.sel = {}; }
   else if (d.dog) { state = {dog:d.dog, view:null, sel:{}}; }
+  else if (d.result) { state.sel.uid = d.result; }
   else if (d.date) { state.sel.date = d.date; }
   else if (d.cls) { state.sel.cls = d.cls; }
   else if (d.judge) { state.sel.judge = d.judge; }
   else if (d.back) {
     if (state.sel.judge) state.sel = {};
-    else if (state.sel.cls && state.view==='date') state.sel = {date:state.sel.date};
-    else if (state.sel.date && state.view==='class') state.sel = {cls:state.sel.cls};
+    else if (state.sel.uid) delete state.sel.uid;
     else state.sel = {};
   }
   render();
@@ -394,48 +410,93 @@ function addJudgeRow(j='', s='') {
 }
 
 function openForm(pref={}) {
-  document.getElementById('form').style.display = 'block';
-  document.getElementById('f-msg').textContent = '';
-  document.getElementById('f-dog').innerHTML = DOGS.map(d=>`<option>${d}</option>`).join('');
-  document.getElementById('f-dog').value = state.dog || DOGS[0];
-  const classSel = document.getElementById('f-class');
-  classSel.innerHTML = '<option value="">— выбери класс —</option>' + CLASSES.map(c=>`<option>${c}</option>`).join('');
-  classSel.value = CLASSES.includes(pref.cls) ? pref.cls : '';
-  document.getElementById('f-date').value = pref.date || '';
-  const jbox = document.getElementById('f-judges');
+  if (savingForm) return;
+  const current = pref.uid === undefined ? null : data.find(p=>String(p.uid)===pref.uid);
+  if (pref.uid !== undefined && (!sb || !canEditScores || !current)) return;
+  editingUid = current ? String(current.uid) : null;
+  byId('form').style.display = 'block';
+  byId('f-title').textContent = current ? 'Редактировать оценки' : 'Новое выступление';
+  byId('f-msg').textContent = '';
+  const dog = byId('f-dog');
+  const cls = byId('f-class');
+  const date = byId('f-date');
+  for (const [select, choices, selected, placeholder] of [
+    [dog, DOGS, current?.dog ?? state.dog ?? DOGS[0], ''],
+    [cls, CLASSES, current?.class ?? pref.cls ?? '', '<option value="">— выбери класс —</option>']
+  ]) {
+    const options = current && !choices.includes(selected) ? [...choices, selected] : choices;
+    select.innerHTML = placeholder + options.map(c=>'<option>'+esc(c)+'</option>').join('');
+    select.value = options.includes(selected) ? selected : '';
+  }
+  date.value = current?.date ?? pref.date ?? '';
+  dog.disabled = cls.disabled = date.disabled = !!current;
+  const jbox = byId('f-judges');
   jbox.innerHTML = '';
-  jbox.appendChild(judgeRow());
-  document.getElementById('form').scrollIntoView({behavior:'smooth'});
+  const scores = current?.scores || [];
+  if (scores.length) scores.forEach(({judge, score})=>jbox.appendChild(judgeRow(judge, score)));
+  else jbox.appendChild(judgeRow());
+  byId('form').scrollIntoView({behavior:'smooth'});
 }
 
-function closeForm() { document.getElementById('form').style.display = 'none'; }
+function closeForm() {
+  editingUid = null;
+  byId('form').style.display = 'none';
+}
 
 async function saveForm() {
-  const dog = document.getElementById('f-dog').value;
-  const cls = document.getElementById('f-class').value.trim();
-  const date = document.getElementById('f-date').value;
-  const msg = document.getElementById('f-msg');
-  if (!cls || !date) { msg.textContent = 'Заполните класс и дату'; return; }
+  if (savingForm) return;
+  const uid = editingUid;
+  const dog = byId('f-dog').value;
+  const cls = byId('f-class').value.trim();
+  const date = byId('f-date').value;
+  const msg = byId('f-msg');
+  msg.textContent = '';
+  if (uid !== null && (!sb || !canEditScores)) { msg.textContent = 'Нет доступа к редактированию'; return; }
+  if (uid === null && (!cls || !date)) { msg.textContent = 'Заполните класс и дату'; return; }
   const scores = [];
   for (const r of document.querySelectorAll('#f-judges .jrow')) {
     const j = r.querySelector('.f-j').value.trim();
-    const s = parseFloat(r.querySelector('.f-s').value.replace(',', '.'));
-    if (!j || isNaN(s)) { msg.textContent = 'У каждой оценки нужны имя судьи и балл'; return; }
-    if (s < 0 || s > MAX_TOTAL) { msg.textContent = `Оценка «${j}» = ${s}: должно быть от 0 до ${MAX_TOTAL}`; return; }
+    const raw = r.querySelector('.f-s').value.trim().replace(',', '.');
+    if (!j || !/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)) {
+      msg.textContent = 'У каждой оценки нужны имя судьи и балл'; return;
+    }
+    const s = Number(raw);
+    if (s < 0 || s > MAX_TOTAL) {
+      msg.textContent = 'Оценка должна быть от 0 до ' + MAX_TOTAL; return;
+    }
     scores.push({judge:j, score:s});
   }
   if (!scores.length) { msg.textContent = 'Добавьте хотя бы одного судью'; return; }
-  // shortcut: без сети запись не сохраняется локально (только ошибка); при необходимости офлайна добавить очередь синхронизации
-  let uid = Date.now() + Math.random();
-  if (sb) {
-    const { data: row, error } = await sb.from('performances').insert({dog, class:cls, date, scores}).select().single();
-    if (error) { msg.textContent = 'Не удалось сохранить: ' + error.message; return; }
-    uid = row.id;
+
+  savingForm = true;
+  const saveButton = byId('f-save');
+  const cancelButton = byId('f-cancel');
+  saveButton.disabled = cancelButton.disabled = true;
+  try {
+    if (uid !== null) {
+      const {data: row, error} = await sb.from('performances').update({scores}).eq('id', uid)
+        .select('id,scores').maybeSingle();
+      if (error) throw error;
+      if (!row) throw new Error('недостаточно прав или выступление больше не существует');
+      data = data.map(p=>String(p.uid)===uid ? {...p, scores:row.scores} : p);
+    } else {
+      let newUid = Date.now() + Math.random();
+      if (sb) {
+        const {data: row, error} = await sb.from('performances').insert({dog, class:cls, date, scores}).select('id').single();
+        if (error) throw error;
+        newUid = row.id;
+      }
+      data.push({uid:newUid, dog, class:cls, date, scores});
+    }
+    save();
+    closeForm();
+    render();
+  } catch (error) {
+    msg.textContent = (uid === null ? 'Не удалось сохранить: ' : 'Правка не сохранена: ') + error.message;
+  } finally {
+    savingForm = false;
+    saveButton.disabled = cancelButton.disabled = false;
   }
-  data.push({uid, dog, class:cls, date, scores});
-  save();
-  closeForm();
-  render();
 }
 
 document.getElementById('addBtn').addEventListener('click', ()=>openForm({}));
@@ -452,6 +513,60 @@ console.assert(fmtDate('2025-12-12') === '12.12.25', 'fmtDate broken');
 console.assert(perfTotal({scores:[{score:20},{score:30}]}) === 25, 'perfTotal broken');
 
 render();
+let canEditScores = false;
+let editingUid = null;
+let savingForm = false;
+const byId = id=>document.getElementById(id);
+function ownerMessage(message) { byId('owner-msg').textContent = message; }
+
+function setOwnerSession(session) {
+  canEditScores = session?.user?.app_metadata?.dance_score_owner === true;
+  byId('owner-toggle').hidden = !sb || !!session;
+  byId('owner-logout').hidden = !session;
+  if (session) {
+    byId('owner-login').hidden = true;
+    byId('owner-toggle').setAttribute('aria-expanded', 'false');
+  }
+  if (!canEditScores && editingUid !== null) closeForm();
+  ownerMessage(session && !canEditScores ? 'У этого аккаунта нет доступа к редактированию оценок.' : '');
+  render();
+}
+
+if (sb) {
+  byId('owner-toggle').hidden = false;
+  sb.auth.onAuthStateChange((_event, session)=>setOwnerSession(session));
+  byId('owner-toggle').addEventListener('click', () => {
+    const form = byId('owner-login');
+    form.hidden = !form.hidden;
+    byId('owner-toggle').setAttribute('aria-expanded', String(!form.hidden));
+    ownerMessage('');
+    if (!form.hidden) byId('owner-email').focus();
+  });
+  byId('owner-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const button = byId('owner-submit');
+    const password = byId('owner-password');
+    button.disabled = true;
+    try {
+      const {error} = await sb.auth.signInWithPassword({email:byId('owner-email').value.trim(), password:password.value});
+      if (error) ownerMessage('Не удалось войти. Проверьте email и пароль.');
+    } catch {
+      ownerMessage('Не удалось войти. Проверьте подключение к интернету.');
+    } finally {
+      button.disabled = false;
+      password.value = '';
+    }
+  });
+  byId('owner-logout').addEventListener('click', async () => {
+    try {
+      const {error} = await sb.auth.signOut({scope:'local'});
+      if (error) ownerMessage('Не удалось выйти. Попробуйте ещё раз.');
+    } catch {
+      ownerMessage('Не удалось выйти. Попробуйте ещё раз.');
+    }
+  });
+}
+
 if (sb) pull();
 </script>
 </body>

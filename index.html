@@ -104,7 +104,7 @@ ul { list-style:none; padding:0; margin:0; }
 <header class="masthead">
   <p class="kicker">Dance Score / Судейский протокол</p>
   <h1>Оценки танцев с собаками</h1>
-  <p class="subtitle">Выступления, баллы и судьи в одном месте.</p>
+  <p class="subtitle" id="site-subtitle">Выступления, баллы и судьи в одном месте.</p>
 </header>
 <div class="board">
   <section class="panel participants-panel" aria-labelledby="participants-title">
@@ -114,6 +114,7 @@ ul { list-style:none; padding:0; margin:0; }
   <div class="results">
     <section class="panel" id="results-panel" aria-labelledby="results-title">
       <div class="section-heading"><h2 id="results-title">Результаты</h2><span class="section-no" aria-hidden="true">02</span></div>
+      <p class="err" id="shared-score-status" role="status"></p>
       <div id="app"></div>
       <div class="toolbar"><button class="add" id="addBtn"><span aria-hidden="true">+</span> Добавить выступление</button></div>
     </section>
@@ -155,27 +156,66 @@ ul { list-style:none; padding:0; margin:0; }
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="config-prototype.js"></script>
 <script>
 const DOGS = ['Гарольд', 'Компот', 'Бинго'];
 const CLASSES = ['Дети','Бэби','Развлекательный','Сеньоры','Ветераны','Начальная школа','Открытый фристайл','Открытый НТМ','Дебют фристайл','Дебют НТМ','Прогресс фристайл','Прогресс НТМ','Мастер фристайл','Мастер НТМ','Новички','Открытый фристайл Профи','Открытый НТМ Профи'];
-const KEY = 'dd_data_v1';
+const PROTOTYPE = !!window.location && new URLSearchParams(window.location.search).get('prototype') === '1';
+const KEY = PROTOTYPE ? 'dd_prototype_data_v1' : 'dd_data_v1';
 const LOCAL_SCORES_KEY = 'dd_local_score_edits_v1';
-const JKEY = 'dd_judges_v1';
+const JKEY = PROTOTYPE ? 'dd_prototype_judges_v1' : 'dd_judges_v1';
 const MAX_TOTAL = 30; // максимальная оценка одного судьи
-const CFG = window.SUPABASE || {};
+const CFG = (PROTOTYPE ? window.SUPABASE_PROTOTYPE : window.SUPABASE) || {};
+const SHARED_PROTOTYPE = PROTOTYPE || CFG.sharedPrototypeEdits === true;
 const sb = (CFG.url && CFG.key && window.supabase) ? supabase.createClient(CFG.url, CFG.key) : null;
 
 function readCache(k) { try { const a = JSON.parse(localStorage.getItem(k)); return Array.isArray(a) ? a : []; } catch { return []; } }
 let data = readCache(KEY);      // кэш для мгновенного показа; источник правды — Supabase
 let judges = readCache(JKEY);
 let localScores = new Map(readCache(LOCAL_SCORES_KEY).filter(entry=>Array.isArray(entry) && entry.length===2 && Array.isArray(entry[1])));
+let sharedScores = new Map();
+let sharedState = 'loading';
+let sharedEpoch = 0;
 let state = {dog:null, view:null, sel:null};
 
 function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
 function saveJudges() { localStorage.setItem(JKEY, JSON.stringify(judges)); }
 
+function activeScoreEdits() {
+  return SHARED_PROTOTYPE ? sharedScores : localScores;
+}
+
+async function refreshSharedScores() {
+  const request = ++sharedEpoch;
+  try {
+    if (!sb) throw new Error('Supabase не настроен');
+    const {data: rows, error} = await sb.from('dance_score_prototype_scores').select('performance_id,scores');
+    if (error) throw error;
+    if (request !== sharedEpoch) return;
+    sharedScores = new Map(rows.map(row=>[String(row.performance_id),row.scores]));
+    sharedState = 'ready';
+  } catch {
+    if (request !== sharedEpoch) return;
+    sharedState = 'error';
+  }
+  render();
+}
+
+async function saveSharedScores(uid, scores) {
+  if (sharedState !== 'ready') throw new Error('Общие правки недоступны');
+  const {error} = await sb.rpc('dance_score_set_prototype_scores',{
+    p_performance_id:uid, p_scores:scores
+  });
+  if (error) throw error;
+  ++sharedEpoch;
+  if (scores === null) sharedScores.delete(uid);
+  else sharedScores.set(uid,scores);
+  sharedState = 'ready';
+  byId('shared-score-status').textContent = '';
+}
+
 function scoresFor(performance) {
-  return localScores.get(String(performance.uid)) ?? performance.scores;
+  return activeScoreEdits().get(String(performance.uid)) ?? performance.scores;
 }
 
 function saveLocalScores(uid, scores) {
@@ -248,7 +288,7 @@ document.getElementById('jp-list').addEventListener('click', async e => {
 });
 function avg(a) { return a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0; }
 function fmt(n) { return n.toFixed(2); }
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function esc(s) { return String(s).replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]); }
 function perfTotal(p) { return avg(scoresFor(p).map(x=>x.score)); }
 function fmtDate(iso) { const [y,m,d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}`; }
 function back(label) { return `<div class="back"><button data-back="1">← ${label}</button></div>`; }
@@ -257,7 +297,7 @@ function capsule(text, score, attrs, active) {
   return `<button class="capsule ${active?'active':''}" ${attrs}>${esc(text)}${score!==null&&score!==undefined?` <span class="score">· ${fmt(score)}</span>`:''}</button>`;
 }
 function rowPlus(text, score, itemAttrs, addAttrs, active) {
-  return `<div class="row">${capsule(text, score, itemAttrs, active)}<button class="plus" ${addAttrs} title="добавить">+</button></div>`;
+  return `<div class="row">${capsule(text, score, itemAttrs, active)}${PROTOTYPE ? '' : `<button class="plus" ${addAttrs} title="добавить">+</button>`}</div>`;
 }
 
 // --- собаки в столбик (средний балл) ---
@@ -321,7 +361,7 @@ function viewJudge() {
     const mine = all.filter(s=>s.judge===state.sel.judge).sort((a,b)=>b.date.localeCompare(a.date));
     return `<h3>${esc(state.sel.judge)}</h3>
       <p class="avg">Средний балл: <b>${fmt(avg(mine.map(s=>s.score)))}</b></p>
-      <ul class="judge-list">` + mine.map(s=>`<li><span>${fmtDate(s.date)} — ${esc(s.class)}: <b>${fmt(s.score)}</b></span> <button class="del" data-del="${s.uid}">удалить результат</button></li>`).join('') +
+      <ul class="judge-list">` + mine.map(s=>`<li><span>${fmtDate(s.date)} — ${esc(s.class)}: <b>${fmt(s.score)}</b></span> ${PROTOTYPE ? '' : `<button class="del" data-del="${s.uid}">удалить результат</button>`}</li>`).join('') +
       `</ul>${back('к судьям')}`;
   }
   const judges = [...new Set(all.map(s=>s.judge))];
@@ -339,13 +379,14 @@ function resultCard(p, backLabel) {
     <ul class="judge-list">` +
     scoresFor(p).map(s=>`<li>${esc(s.judge)} — <b>${fmt(s.score)}</b></li>`).join('') +
     `</ul>
-    <button class="del edit" data-edit="${esc(p.uid)}">Редактировать оценки</button>
-    ${localScores.has(String(p.uid)) ? `<p class="local-note">Изменения видны только в этом браузере. <button class="del edit" data-reset-scores="${esc(p.uid)}">Сбросить правки</button></p>` : ''}
-    <button class="del" data-del="${p.uid}">🗑 удалить результат</button>
+    <button class="del edit" data-edit="${esc(p.uid)}" ${SHARED_PROTOTYPE && sharedState !== 'ready' ? 'disabled' : ''}>Редактировать оценки</button>
+    ${activeScoreEdits().has(String(p.uid)) ? `<p class="local-note">${SHARED_PROTOTYPE ? 'Общие тестовые оценки.' : 'Изменения видны только в этом браузере.'} <button class="del edit" data-reset-scores="${esc(p.uid)}" ${SHARED_PROTOTYPE && sharedState !== 'ready' ? 'disabled' : ''}>Сбросить правки</button></p>` : ''}
+    ${PROTOTYPE ? '' : `<button class="del" data-del="${p.uid}">🗑 удалить результат</button>`}
     ${back(backLabel)}`;
 }
 
 async function deleteResult(uid) {
+  if (PROTOTYPE) return;
   const p = data.find(x=>String(x.uid)===uid);
   if (!p) return;
   if (!confirm(`Удалить результат ${fmtDate(p.date)} — ${p.class}?`)) return;
@@ -360,21 +401,26 @@ async function deleteResult(uid) {
 }
 
 function render() {
+  const status = document.getElementById('shared-score-status');
+  status.textContent = !SHARED_PROTOTYPE || sharedState === 'ready' ? ''
+    : sharedState === 'loading' ? 'Загружаем общие тестовые оценки…'
+    : 'Общие правки не загрузились. Обновите страницу, чтобы повторить.';
   renderDogs();
   const app = document.getElementById('app');
+  if (PROTOTYPE && !sb) { app.innerHTML = '<p>Тестовая база пока не подключена.</p>'; return; }
   if (!state.dog) { app.innerHTML = '<p>Выберите собаку.</p>'; return; }
   if (!state.view) {
     app.innerHTML = `<h2>${state.dog}</h2><div class="column">` +
       `<button class="capsule" data-view="date">Дата</button>` +
       `<button class="capsule" data-view="class">Класс</button>` +
-      `<div class="row"><button class="capsule" data-view="judge">Судья</button><button class="plus" data-jpanel="1" title="список судей">+</button></div></div>`;
+      `<div class="row"><button class="capsule" data-view="judge">Судья</button>${PROTOTYPE ? '' : '<button class="plus" data-jpanel="1" title="список судей">+</button>'}</div></div>`;
     return;
   }
   app.innerHTML = state.view==='date' ? viewDate()
                 : state.view==='class' ? viewClass() : viewJudge();
 }
 
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const del = e.target.closest('[data-del]');
   if (del) { deleteResult(del.dataset.del); return; }
   const b = e.target.closest('button');
@@ -383,14 +429,19 @@ document.addEventListener('click', e => {
   if (d.edit) { openForm({uid:d.edit}); return; }
   if (d.resetScores) {
     if (savingForm) return;
+    if (SHARED_PROTOTYPE && !confirm('Сбросить тестовые оценки для всех посетителей?')) return;
+    savingForm = true;
+    if (SHARED_PROTOTYPE) b.disabled = true;
     try {
-      saveLocalScores(d.resetScores, null);
+      if (SHARED_PROTOTYPE) await saveSharedScores(d.resetScores, null);
+      else saveLocalScores(d.resetScores, null);
       if (editingUid === d.resetScores) closeForm();
       render();
-    } catch { alert('Не удалось сбросить тестовые правки в этом браузере.'); }
+    } catch { alert(SHARED_PROTOTYPE ? 'Не удалось сбросить общие тестовые оценки.' : 'Не удалось сбросить тестовые правки в этом браузере.'); }
+    finally { savingForm = false; if (SHARED_PROTOTYPE) b.disabled = false; }
     return;
   }
-  if (d.jpanel) { toggleJudgePanel(true); return; }
+  if (d.jpanel && !PROTOTYPE) { toggleJudgePanel(true); return; }
   if (d.add) { openForm({cls:d.prefClass, date:d.prefDate}); }
   else if (d.view) { state.view = d.view; state.sel = {}; }
   else if (d.dog) { state = {dog:d.dog, view:null, sel:{}}; }
@@ -427,14 +478,15 @@ function addJudgeRow(j='', s='') {
 }
 
 function openForm(pref={}) {
-  if (savingForm) return;
+  if (savingForm || (PROTOTYPE && (!sb || pref.uid === undefined))) return;
   const current = pref.uid === undefined ? null : data.find(p=>String(p.uid)===pref.uid);
-  if (pref.uid !== undefined && !current) return;
+  if (pref.uid !== undefined && (!current || (SHARED_PROTOTYPE && sharedState !== 'ready'))) return;
   editingUid = current ? String(current.uid) : null;
   byId('results-panel').hidden = !!current;
   byId('form').style.display = 'block';
   byId('f-title').textContent = current ? 'Редактировать оценки' : 'Новое выступление';
   byId('f-local-note').hidden = !current;
+  if (SHARED_PROTOTYPE) byId('f-local-note').textContent = 'Тестовую правку увидят все посетители. Исходные оценки останутся в базе без изменений.';
   byId('f-msg').textContent = '';
   const dog = byId('f-dog');
   const cls = byId('f-class');
@@ -486,6 +538,9 @@ async function saveForm() {
     scores.push({judge:j, score:s});
   }
   if (!scores.length) { msg.textContent = 'Добавьте хотя бы одного судью'; return; }
+  if (uid !== null && SHARED_PROTOTYPE && (scores.length > 32 || scores.some(s=>s.judge.length > 120))) {
+    msg.textContent = 'Не больше 32 судей, имя не длиннее 120 символов'; return;
+  }
 
   savingForm = true;
   const saveButton = byId('f-save');
@@ -493,7 +548,8 @@ async function saveForm() {
   saveButton.disabled = cancelButton.disabled = true;
   try {
     if (uid !== null) {
-      saveLocalScores(uid, scores);
+      if (SHARED_PROTOTYPE) await saveSharedScores(uid, scores);
+      else saveLocalScores(uid, scores);
     } else {
       let newUid = Date.now() + Math.random();
       if (sb) {
@@ -507,7 +563,9 @@ async function saveForm() {
     closeForm();
     render();
   } catch (error) {
-    msg.textContent = uid === null ? 'Не удалось сохранить: ' + error.message : 'Не удалось сохранить тестовую правку в этом браузере.';
+    msg.textContent = uid === null ? 'Не удалось сохранить: ' + error.message
+      : SHARED_PROTOTYPE ? 'Не удалось сохранить общие тестовые оценки. Проверьте подключение и повторите.'
+      : 'Не удалось сохранить тестовую правку в этом браузере.';
   } finally {
     savingForm = false;
     saveButton.disabled = cancelButton.disabled = false;
@@ -531,7 +589,15 @@ render();
 let editingUid = null;
 let savingForm = false;
 const byId = id=>document.getElementById(id);
+if (PROTOTYPE) {
+  byId('site-subtitle').textContent = 'Прототип · вымышленные оценки для проверки';
+  byId('addBtn').closest('.toolbar').hidden = true;
+}
 if (sb) pull();
+if (SHARED_PROTOTYPE) {
+  refreshSharedScores();
+  window.addEventListener('focus', refreshSharedScores);
+}
 </script>
 </body>
 </html>

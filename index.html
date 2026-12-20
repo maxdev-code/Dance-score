@@ -68,10 +68,7 @@ li { margin: 0; }
 }
 .del:hover { text-decoration: underline; }
 .edit { color: var(--brown-dark); font-weight: 600; }
-#owner-login { margin-top: 16px; }
-#owner-login input { display: block; width: 100%; margin-top: 8px; padding: 8px; }
-#owner-toggle, #owner-logout { margin-top: 10px; }
-#owner-msg:empty { display: none; }
+.local-note { color: #6b5844; font-size: 14px; }
 button:disabled { cursor: wait; opacity: .65; }
 .toolbar { margin-top: 30px; border-top: 1px solid #e2d6c2; padding-top: 18px; }
 .toolbar .add {
@@ -120,14 +117,6 @@ button:disabled { cursor: wait; opacity: .65; }
 
 <div class="toolbar">
   <button class="add" id="addBtn">➕ Добавить выступление</button>
-  <button class="del edit" id="owner-toggle" type="button" aria-expanded="false" aria-controls="owner-login" hidden>Вход заказчика</button>
-  <button class="del edit" id="owner-logout" type="button" hidden>Выйти</button>
-  <form id="owner-login" hidden>
-    <input id="owner-email" type="email" placeholder="Email" aria-label="Email" autocomplete="username" required>
-    <input id="owner-password" type="password" placeholder="Пароль" aria-label="Пароль" autocomplete="current-password" required>
-    <button class="del edit" id="owner-submit" type="submit">Войти</button>
-  </form>
-  <div id="owner-msg" class="err" role="status"></div>
 </div>
 
 <div id="judgePanel" style="display:none">
@@ -144,6 +133,7 @@ button:disabled { cursor: wait; opacity: .65; }
 
 <div id="form">
   <h3 id="f-title">Новое выступление</h3>
+  <p class="local-note" id="f-local-note" hidden>Тестовая правка сохранится только в этом браузере. Оценки на сайте для других не изменятся.</p>
   <label>Собака</label>
   <select id="f-dog"></select>
   <label>Класс</label>
@@ -166,6 +156,7 @@ button:disabled { cursor: wait; opacity: .65; }
 const DOGS = ['Гарольд', 'Компот', 'Бинго'];
 const CLASSES = ['Дети','Бэби','Развлекательный','Сеньоры','Ветераны','Начальная школа','Открытый фристайл','Открытый НТМ','Дебют фристайл','Дебют НТМ','Прогресс фристайл','Прогресс НТМ','Мастер фристайл','Мастер НТМ','Новички','Открытый фристайл Профи','Открытый НТМ Профи'];
 const KEY = 'dd_data_v1';
+const LOCAL_SCORES_KEY = 'dd_local_score_edits_v1';
 const JKEY = 'dd_judges_v1';
 const MAX_TOTAL = 30; // максимальная оценка одного судьи
 const CFG = window.SUPABASE || {};
@@ -174,10 +165,23 @@ const sb = (CFG.url && CFG.key && window.supabase) ? supabase.createClient(CFG.u
 function readCache(k) { try { const a = JSON.parse(localStorage.getItem(k)); return Array.isArray(a) ? a : []; } catch { return []; } }
 let data = readCache(KEY);      // кэш для мгновенного показа; источник правды — Supabase
 let judges = readCache(JKEY);
+let localScores = new Map(readCache(LOCAL_SCORES_KEY).filter(entry=>Array.isArray(entry) && entry.length===2 && Array.isArray(entry[1])));
 let state = {dog:null, view:null, sel:null};
 
 function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
 function saveJudges() { localStorage.setItem(JKEY, JSON.stringify(judges)); }
+
+function scoresFor(performance) {
+  return localScores.get(String(performance.uid)) ?? performance.scores;
+}
+
+function saveLocalScores(uid, scores) {
+  const next = new Map(localScores);
+  if (scores === null) next.delete(uid);
+  else next.set(uid, scores);
+  localStorage.setItem(LOCAL_SCORES_KEY, JSON.stringify([...next]));
+  localScores = next;
+}
 
 // --- Supabase: чтение (без входа; если сети нет — остаётся кэш) ---
 async function pull() {
@@ -195,7 +199,7 @@ async function pull() {
 // все известные судьи: пресеты + встречавшиеся в данных
 function allJudgeNames() {
   const set = new Set(judges);
-  data.forEach(p=>p.scores.forEach(s=>set.add(s.judge)));
+  data.forEach(p=>scoresFor(p).forEach(s=>set.add(s.judge)));
   return [...set].sort((a,b)=>a.localeCompare(b,'ru'));
 }
 
@@ -242,7 +246,7 @@ document.getElementById('jp-list').addEventListener('click', async e => {
 function avg(a) { return a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0; }
 function fmt(n) { return n.toFixed(2); }
 function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
-function perfTotal(p) { return avg(p.scores.map(x=>x.score)); }
+function perfTotal(p) { return avg(scoresFor(p).map(x=>x.score)); }
 function fmtDate(iso) { const [y,m,d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}`; }
 function back(label) { return `<div class="back"><button data-back="1">← ${label}</button></div>`; }
 function dogPerfs() { return data.filter(p=>p.dog===state.dog); }
@@ -309,7 +313,7 @@ function viewClass() {
 function viewJudge() {
   const list = dogPerfs();
   const all = [];
-  list.forEach(p=>p.scores.forEach(s=>all.push({judge:s.judge, score:s.score, class:p.class, date:p.date, uid:p.uid})));
+  list.forEach(p=>scoresFor(p).forEach(s=>all.push({judge:s.judge, score:s.score, class:p.class, date:p.date, uid:p.uid})));
   if (state.sel.judge) {
     const mine = all.filter(s=>s.judge===state.sel.judge).sort((a,b)=>b.date.localeCompare(a.date));
     return `<h3>${esc(state.sel.judge)}</h3>
@@ -330,9 +334,10 @@ function resultCard(p, backLabel) {
   return `<h3>${fmtDate(p.date)} — ${esc(p.class)}</h3>
     <p class="avg">Балл (среднее по судьям): <b>${fmt(perfTotal(p))}</b></p>
     <ul class="judge-list">` +
-    p.scores.map(s=>`<li>${esc(s.judge)} — <b>${fmt(s.score)}</b></li>`).join('') +
+    scoresFor(p).map(s=>`<li>${esc(s.judge)} — <b>${fmt(s.score)}</b></li>`).join('') +
     `</ul>
-    ${canEditScores ? `<button class="del edit" data-edit="${esc(p.uid)}">Редактировать оценки</button>` : ''}
+    <button class="del edit" data-edit="${esc(p.uid)}">Редактировать оценки</button>
+    ${localScores.has(String(p.uid)) ? `<p class="local-note">Изменения видны только в этом браузере. <button class="del edit" data-reset-scores="${esc(p.uid)}">Сбросить правки</button></p>` : ''}
     <button class="del" data-del="${p.uid}">🗑 удалить результат</button>
     ${back(backLabel)}`;
 }
@@ -373,6 +378,15 @@ document.addEventListener('click', e => {
   if (!b) return;
   const d = b.dataset;
   if (d.edit) { openForm({uid:d.edit}); return; }
+  if (d.resetScores) {
+    if (savingForm) return;
+    try {
+      saveLocalScores(d.resetScores, null);
+      if (editingUid === d.resetScores) closeForm();
+      render();
+    } catch { alert('Не удалось сбросить тестовые правки в этом браузере.'); }
+    return;
+  }
   if (d.jpanel) { toggleJudgePanel(true); return; }
   if (d.add) { openForm({cls:d.prefClass, date:d.prefDate}); }
   else if (d.view) { state.view = d.view; state.sel = {}; }
@@ -412,10 +426,11 @@ function addJudgeRow(j='', s='') {
 function openForm(pref={}) {
   if (savingForm) return;
   const current = pref.uid === undefined ? null : data.find(p=>String(p.uid)===pref.uid);
-  if (pref.uid !== undefined && (!sb || !canEditScores || !current)) return;
+  if (pref.uid !== undefined && !current) return;
   editingUid = current ? String(current.uid) : null;
   byId('form').style.display = 'block';
   byId('f-title').textContent = current ? 'Редактировать оценки' : 'Новое выступление';
+  byId('f-local-note').hidden = !current;
   byId('f-msg').textContent = '';
   const dog = byId('f-dog');
   const cls = byId('f-class');
@@ -432,7 +447,7 @@ function openForm(pref={}) {
   dog.disabled = cls.disabled = date.disabled = !!current;
   const jbox = byId('f-judges');
   jbox.innerHTML = '';
-  const scores = current?.scores || [];
+  const scores = current ? scoresFor(current) : [];
   if (scores.length) scores.forEach(({judge, score})=>jbox.appendChild(judgeRow(judge, score)));
   else jbox.appendChild(judgeRow());
   byId('form').scrollIntoView({behavior:'smooth'});
@@ -451,7 +466,6 @@ async function saveForm() {
   const date = byId('f-date').value;
   const msg = byId('f-msg');
   msg.textContent = '';
-  if (uid !== null && (!sb || !canEditScores)) { msg.textContent = 'Нет доступа к редактированию'; return; }
   if (uid === null && (!cls || !date)) { msg.textContent = 'Заполните класс и дату'; return; }
   const scores = [];
   for (const r of document.querySelectorAll('#f-judges .jrow')) {
@@ -474,11 +488,7 @@ async function saveForm() {
   saveButton.disabled = cancelButton.disabled = true;
   try {
     if (uid !== null) {
-      const {data: row, error} = await sb.from('performances').update({scores}).eq('id', uid)
-        .select('id,scores').maybeSingle();
-      if (error) throw error;
-      if (!row) throw new Error('недостаточно прав или выступление больше не существует');
-      data = data.map(p=>String(p.uid)===uid ? {...p, scores:row.scores} : p);
+      saveLocalScores(uid, scores);
     } else {
       let newUid = Date.now() + Math.random();
       if (sb) {
@@ -487,12 +497,12 @@ async function saveForm() {
         newUid = row.id;
       }
       data.push({uid:newUid, dog, class:cls, date, scores});
+      save();
     }
-    save();
     closeForm();
     render();
   } catch (error) {
-    msg.textContent = (uid === null ? 'Не удалось сохранить: ' : 'Правка не сохранена: ') + error.message;
+    msg.textContent = uid === null ? 'Не удалось сохранить: ' + error.message : 'Не удалось сохранить тестовую правку в этом браузере.';
   } finally {
     savingForm = false;
     saveButton.disabled = cancelButton.disabled = false;
@@ -513,60 +523,9 @@ console.assert(fmtDate('2025-12-12') === '12.12.25', 'fmtDate broken');
 console.assert(perfTotal({scores:[{score:20},{score:30}]}) === 25, 'perfTotal broken');
 
 render();
-let canEditScores = false;
 let editingUid = null;
 let savingForm = false;
 const byId = id=>document.getElementById(id);
-function ownerMessage(message) { byId('owner-msg').textContent = message; }
-
-function setOwnerSession(session) {
-  canEditScores = session?.user?.app_metadata?.dance_score_owner === true;
-  byId('owner-toggle').hidden = !sb || !!session;
-  byId('owner-logout').hidden = !session;
-  if (session) {
-    byId('owner-login').hidden = true;
-    byId('owner-toggle').setAttribute('aria-expanded', 'false');
-  }
-  if (!canEditScores && editingUid !== null) closeForm();
-  ownerMessage(session && !canEditScores ? 'У этого аккаунта нет доступа к редактированию оценок.' : '');
-  render();
-}
-
-if (sb) {
-  byId('owner-toggle').hidden = false;
-  sb.auth.onAuthStateChange((_event, session)=>setOwnerSession(session));
-  byId('owner-toggle').addEventListener('click', () => {
-    const form = byId('owner-login');
-    form.hidden = !form.hidden;
-    byId('owner-toggle').setAttribute('aria-expanded', String(!form.hidden));
-    ownerMessage('');
-    if (!form.hidden) byId('owner-email').focus();
-  });
-  byId('owner-login').addEventListener('submit', async e => {
-    e.preventDefault();
-    const button = byId('owner-submit');
-    const password = byId('owner-password');
-    button.disabled = true;
-    try {
-      const {error} = await sb.auth.signInWithPassword({email:byId('owner-email').value.trim(), password:password.value});
-      if (error) ownerMessage('Не удалось войти. Проверьте email и пароль.');
-    } catch {
-      ownerMessage('Не удалось войти. Проверьте подключение к интернету.');
-    } finally {
-      button.disabled = false;
-      password.value = '';
-    }
-  });
-  byId('owner-logout').addEventListener('click', async () => {
-    try {
-      const {error} = await sb.auth.signOut({scope:'local'});
-      if (error) ownerMessage('Не удалось выйти. Попробуйте ещё раз.');
-    } catch {
-      ownerMessage('Не удалось выйти. Попробуйте ещё раз.');
-    }
-  });
-}
-
 if (sb) pull();
 </script>
 </body>
